@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo.png" width="128" alt="connect_guardman logo">
+  <img src="logo.png" width="300" alt="connect_guardman logo">
 </p>
 
 # connect_guard
