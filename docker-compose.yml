@@ -1,0 +1,12 @@
+services:
+  test:
+    build: .
+    platform: linux/amd64
+    volumes:
+      - ./libconnect_guard.so:/work/libconnect_guard.so:ro
+      - ./config.yaml:/work/config.yaml:ro
+      - ./test.sh:/work/test.sh:ro
+    environment:
+      - CONNECT_GUARD_CONFIG=/work/config.yaml
+      - LD_PRELOAD=/work/libconnect_guard.so
+    command: ["/bin/bash", "/work/test.sh"]
