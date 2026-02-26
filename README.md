@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="logo.png" width="128" alt="connect_guardman logo">
+</p>
+
 # connect_guard
 
 `LD_PRELOAD` で `connect(2)` をフックし、YAML で定義した CIDR + ポートのホワイトリストに一致する TCP 接続のみ許可する共有ライブラリです。
