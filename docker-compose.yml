@@ -9,4 +9,5 @@ services:
     environment:
       - CONNECT_GUARD_CONFIG=/work/config.yaml
       - LD_PRELOAD=/work/libconnect_guard.so
+      - CONNECT_GUARD_LOG=info
     command: ["/bin/bash", "/work/test.sh"]

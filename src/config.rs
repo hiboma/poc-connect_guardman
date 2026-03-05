@@ -1,5 +1,7 @@
+use crate::log;
 use ipnet::IpNet;
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::OnceLock;
 
@@ -16,7 +18,7 @@ struct RawRule {
 
 pub struct Rule {
     pub network: IpNet,
-    pub ports: Vec<u16>,
+    pub ports: HashSet<u16>,
 }
 
 pub struct Config {
@@ -41,9 +43,7 @@ pub fn get_config() -> &'static Option<Config> {
         let path = match std::env::var("CONNECT_GUARD_CONFIG") {
             Ok(p) => p,
             Err(_) => {
-                eprintln!(
-                    "connect_guard: CONNECT_GUARD_CONFIG is not set, denying all TCP connections"
-                );
+                log::log_error("CONNECT_GUARD_CONFIG is not set, denying all TCP connections");
                 return None;
             }
         };
@@ -51,7 +51,7 @@ pub fn get_config() -> &'static Option<Config> {
         let content = match std::fs::read_to_string(&path) {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("connect_guard: failed to read {}: {}", path, e);
+                log::log_error_with("failed to read config: ", &e.to_string());
                 return None;
             }
         };
@@ -59,7 +59,7 @@ pub fn get_config() -> &'static Option<Config> {
         let raw: RawConfig = match serde_yaml_ng::from_str(&content) {
             Ok(r) => r,
             Err(e) => {
-                eprintln!("connect_guard: failed to parse YAML: {}", e);
+                log::log_error_with("failed to parse YAML: ", &e.to_string());
                 return None;
             }
         };
@@ -70,18 +70,18 @@ pub fn get_config() -> &'static Option<Config> {
             .map(|r| {
                 r.cidr.parse::<IpNet>().map(|network| Rule {
                     network,
-                    ports: r.ports,
+                    ports: r.ports.into_iter().collect(),
                 })
             })
             .collect();
 
         match rules {
             Ok(rules) => {
-                eprintln!("connect_guard: loaded {} rules from {}", rules.len(), path);
+                log::log_rules_loaded(rules.len(), &path);
                 Some(Config { rules })
             }
             Err(e) => {
-                eprintln!("connect_guard: invalid CIDR: {}", e);
+                log::log_error_with("invalid CIDR: ", &e.to_string());
                 None
             }
         }
@@ -98,7 +98,7 @@ mod tests {
                 .into_iter()
                 .map(|(cidr, ports)| Rule {
                     network: cidr.parse().unwrap(),
-                    ports,
+                    ports: ports.into_iter().collect(),
                 })
                 .collect(),
         }

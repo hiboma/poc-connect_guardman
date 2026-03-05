@@ -16,3 +16,4 @@ ipnet = "2.11"
 opt-level = "s"
 lto = true
 strip = true
+panic = "unwind"
