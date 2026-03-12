@@ -1,4 +1,5 @@
 mod config;
+mod log;
 mod original;
 mod sockaddr;
 
@@ -7,6 +8,7 @@ use libc::{c_int, socklen_t};
 use original::get_original_connect;
 use sockaddr::{normalize_ip, parse_sockaddr, ParsedAddr};
 use std::net::IpAddr;
+use std::panic::AssertUnwindSafe;
 
 /// ソケットが TCP (SOCK_STREAM) かどうかを判定します。
 unsafe fn is_tcp_socket(sockfd: c_int) -> bool {
@@ -22,14 +24,8 @@ unsafe fn is_tcp_socket(sockfd: c_int) -> bool {
     ret == 0 && sock_type == libc::SOCK_STREAM
 }
 
-/// connect(2) のフック関数です。
-/// LD_PRELOAD で読み込まれると、libc の connect を上書きします。
-///
-/// # Safety
-///
-/// libc の connect(2) と同じ呼び出し規約に従います。
-#[no_mangle]
-pub unsafe extern "C" fn connect(
+/// connect(2) の内部実装です。
+unsafe fn connect_inner(
     sockfd: c_int,
     addr: *const libc::sockaddr,
     addrlen: socklen_t,
@@ -46,11 +42,15 @@ pub unsafe extern "C" fn connect(
     let (ip, port) = match parsed {
         ParsedAddr::V4 { ip, port } => (IpAddr::V4(ip), port),
         ParsedAddr::V6 { ip, port } => (IpAddr::V6(ip), port),
-        ParsedAddr::Other => return original(sockfd, addr, addrlen),
+        ParsedAddr::Other => {
+            log::log_passthrough_non_ip(sockfd);
+            return original(sockfd, addr, addrlen);
+        }
     };
 
     // TCP 以外はパススルーします（UDP の connect 等）
     if !is_tcp_socket(sockfd) {
+        log::log_passthrough_non_tcp(sockfd);
         return original(sockfd, addr, addrlen);
     }
 
@@ -60,11 +60,37 @@ pub unsafe extern "C" fn connect(
     // 設定と照合します
     match get_config() {
         Some(cfg) if cfg.is_allowed(ip, port) => {
-            eprintln!("connect_guard: ALLOW fd={} -> {}:{}", sockfd, ip, port);
+            log::log_allow(sockfd, ip, port);
             original(sockfd, addr, addrlen)
         }
         _ => {
-            eprintln!("connect_guard: DENY fd={} -> {}:{}", sockfd, ip, port);
+            log::log_deny(sockfd, ip, port);
+            *libc::__errno_location() = libc::EACCES;
+            -1
+        }
+    }
+}
+
+/// connect(2) のフック関数です。
+/// LD_PRELOAD で読み込まれると、libc の connect を上書きします。
+///
+/// # Safety
+///
+/// libc の connect(2) と同じ呼び出し規約に従います。
+#[no_mangle]
+pub unsafe extern "C" fn connect(
+    sockfd: c_int,
+    addr: *const libc::sockaddr,
+    addrlen: socklen_t,
+) -> c_int {
+    let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        connect_inner(sockfd, addr, addrlen)
+    }));
+
+    match result {
+        Ok(ret) => ret,
+        Err(_) => {
+            log::log_panic();
             *libc::__errno_location() = libc::EACCES;
             -1
         }
