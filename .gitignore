@@ -3,6 +3,12 @@
 
 # Compiled shared object
 *.so
+*.dylib
+*.dll
+*.pdb
+
+# Build
+debug/
 
 # IDE
 .idea/
