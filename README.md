@@ -97,9 +97,11 @@ docker compose run --rm --entrypoint /bin/bash test
 ├── docker-compose.yml
 ├── config.yaml            # Sample configuration
 ├── test.sh                # Integration test script
+├── docs/discussions/      # Design decisions and security analysis
 └── src/
     ├── lib.rs             # connect hook function
     ├── config.rs          # YAML loading + CIDR matching
+    ├── log.rs             # Signal-safe logging via write(2)
     ├── sockaddr.rs        # sockaddr parsing
     └── original.rs        # Retrieve original connect via dlsym(RTLD_NEXT)
 ```
