@@ -4,30 +4,36 @@
 
 # connect_guard
 
-A shared library that hooks `connect(2)` via `LD_PRELOAD` and only allows TCP connections matching a CIDR + port whitelist defined in YAML.
+A shared library that hooks `connect(2)` via `LD_PRELOAD` / `DYLD_INSERT_LIBRARIES` and only allows TCP connections matching a CIDR + port whitelist defined in YAML.
 
 ## Supported Platforms
 
 - Linux x86_64 (glibc)
+- macOS aarch64 / x86_64
 
 ## Build
 
 ```bash
-# Cross-compile with cargo-zigbuild (e.g., from macOS)
+# On macOS (native build, auto-detects architecture)
 make build
+
+# Cross-compile for Linux with cargo-zigbuild (e.g., from macOS)
+make CARGO_CMD='cargo zigbuild' TARGET=x86_64-unknown-linux-gnu
 
 # Native build on Linux
 make CARGO_CMD='cargo build'
 ```
 
-This produces `./libconnect_guard.so`.
+On Linux this produces `./libconnect_guard.so`, on macOS `./libconnect_guard.dylib`.
 
 ### Build Requirements
 
 - Rust (edition 2021)
-- For cross-compilation: [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) + zig
+- For cross-compilation to Linux: [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) + zig
 
 ## Usage
+
+### Linux
 
 ```bash
 CONNECT_GUARD_CONFIG=./config.yaml LD_PRELOAD=./libconnect_guard.so <command>
@@ -42,6 +48,23 @@ CONNECT_GUARD_CONFIG=./config.yaml LD_PRELOAD=./libconnect_guard.so curl http://
 # -> connect_guard: DENY fd=5 -> 8.8.8.8:53
 # -> curl: (7) Failed to connect to 8.8.8.8 port 53: Permission denied
 ```
+
+### macOS
+
+```bash
+CONNECT_GUARD_CONFIG=./config.yaml DYLD_INSERT_LIBRARIES=./libconnect_guard.dylib <command>
+```
+
+```bash
+# Use Homebrew curl (not /usr/bin/curl, which is protected by SIP)
+CONNECT_GUARD_CONFIG=./config.yaml \
+  DYLD_INSERT_LIBRARIES=./libconnect_guard.dylib \
+  /opt/homebrew/bin/curl http://10.0.0.1:80
+```
+
+#### macOS SIP Restriction
+
+System Integrity Protection (SIP) prevents `DYLD_INSERT_LIBRARIES` from being applied to system binaries under `/usr/bin/`. Use Homebrew or user-built binaries instead. See `docs/discussions/004-macos-support.md` for details.
 
 ## Configuration
 
